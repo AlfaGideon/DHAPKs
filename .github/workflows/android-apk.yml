@@ -53,11 +53,15 @@ jobs:
           gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/android-gradle.log"
           result=${PIPESTATUS[0]}
           if [[ "$result" -ne 0 ]]; then
+            diagnostic_lines="$(grep -E '(^FAILURE:|^\* What went wrong:|^e: |^> Task .*FAILED|Could not resolve|Could not find|Compilation error|error:)' "$RUNNER_TEMP/android-gradle.log" | tail -n 20)"
+            if [[ -z "$diagnostic_lines" ]]; then
+              diagnostic_lines="$(tail -n 12 "$RUNNER_TEMP/android-gradle.log")"
+            fi
             while IFS= read -r line; do
               safe_line=${line//%/%25}
               safe_line=${safe_line//$'\r'/%0D}
               echo "::error title=Gradle build output::$safe_line"
-            done < <(tail -n 35 "$RUNNER_TEMP/android-gradle.log")
+            done <<< "$diagnostic_lines"
           fi
           exit "$result"
 
