@@ -3,14 +3,20 @@ package ai.deepseek.dsh.mobile
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DownloadManager
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -29,18 +35,32 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import android.util.Base64
 import android.util.TypedValue
 import android.view.WindowManager
 import android.net.http.SslError
 
-/** Android UI for the on-phone Termux setup and DSH Web client. */
+/** Android UI for local model management and the DSH Web client. */
 class MainActivity : Activity() {
     private lateinit var address: EditText
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
     private lateinit var emptyState: TextView
     private lateinit var connectButton: Button
+    private lateinit var modelStatus: TextView
+    private lateinit var modelDownloadButton: Button
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var modelDownloadId = -1L
+    private var modelReady = false
+    private var modelDownloadActive = false
+    private val modelDownloadManager: DownloadManager by lazy {
+        getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+    }
+    private val modelPoll = object : Runnable {
+        override fun run() {
+            refreshModelDownloadStatus()
+            if (modelDownloadActive) uiHandler.postDelayed(this, 1000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -98,6 +118,36 @@ class MainActivity : Activity() {
         addressRow.addView(connectButton, LinearLayout.LayoutParams(-2, dp(46)))
         root.addView(addressRow)
 
+        val modelCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(Color.WHITE, dp(12), Color.rgb(224, 228, 235))
+        }
+        val modelHeading = TextView(this).apply {
+            text = "ON-DEVICE MODEL · QWEN3 4B Q4"
+            setTextColor(Color.rgb(34, 43, 61))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        modelCard.addView(modelHeading)
+        modelStatus = TextView(this).apply {
+            text = "Model not downloaded · several GB"
+            setTextColor(Color.rgb(91, 101, 120))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        modelCard.addView(modelStatus)
+        modelDownloadButton = Button(this).apply {
+            text = "Download model in this app"
+            isAllCaps = false
+            textSize = 13f
+            setOnClickListener { confirmModelDownload() }
+        }
+        modelCard.addView(modelDownloadButton, LinearLayout.LayoutParams(-1, dp(42)))
+        root.addView(modelCard, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(14), 0, dp(14), dp(8))
+        })
+
         val startLocalButton = Button(this).apply {
             text = "Set up and start local AI"
             isAllCaps = false
@@ -116,7 +166,7 @@ class MainActivity : Activity() {
 
         val content = FrameLayoutCompat(this)
         emptyState = TextView(this).apply {
-            text = "Local AI on this phone\n\nTap Set up and start local AI once. Paste the single command into Termux and let it finish. It installs the runtime, downloads the model, starts both servers, and prints the URL to copy here. Later, use the same command to start them again."
+            text = "Local AI on this phone\n\nDownload the model here in the APK first. Then tap Set up and start local AI, paste its one command into Termux, and let it finish. It installs the runtime, starts both local servers, and prints the URL to copy here."
             setTextColor(Color.rgb(91, 101, 120))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             gravity = Gravity.CENTER
@@ -178,6 +228,9 @@ class MainActivity : Activity() {
         content.addView(webView, ViewGroup.LayoutParams(-1, -1))
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        modelDownloadId = getPreferences(MODE_PRIVATE).getLong(PREF_MODEL_DOWNLOAD_ID, -1L)
+        refreshModelDownloadStatus()
+        if (modelDownloadActive) uiHandler.postDelayed(modelPoll, 1000L)
 
         val savedAddress = getPreferences(MODE_PRIVATE).getString(PREF_ADDRESS, null)
         if (!savedAddress.isNullOrBlank()) {
@@ -189,6 +242,110 @@ class MainActivity : Activity() {
                 connect()
                 true
             } else false
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::modelStatus.isInitialized && modelDownloadId > 0) {
+            refreshModelDownloadStatus()
+            if (modelDownloadActive) {
+                uiHandler.removeCallbacks(modelPoll)
+                uiHandler.postDelayed(modelPoll, 1000L)
+            }
+        }
+    }
+
+    private fun confirmModelDownload() {
+        AlertDialog.Builder(this)
+            .setTitle("Download Qwen3 4B Q4 model?")
+            .setMessage("The GGUF model is several gigabytes. The APK downloads it directly into the phone's Downloads/DSHModels folder for the local runner.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Download") { _, _ -> enqueueModelDownload() }
+            .show()
+    }
+
+    private fun enqueueModelDownload() {
+        if (modelDownloadId > 0) modelDownloadManager.remove(modelDownloadId)
+        val request = DownloadManager.Request(Uri.parse(MODEL_URL))
+            .setTitle("Qwen3 4B Q4 local model")
+            .setDescription("Downloading model for on-device inference")
+            .setMimeType("application/octet-stream")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setAllowedOverMetered(true)
+            .setDestinationInExternalPublicDir(
+                Environment.DIRECTORY_DOWNLOADS,
+                MODEL_RELATIVE_PATH,
+            )
+        modelDownloadId = modelDownloadManager.enqueue(request)
+        getPreferences(MODE_PRIVATE).edit().putLong(PREF_MODEL_DOWNLOAD_ID, modelDownloadId).apply()
+        modelReady = false
+        modelDownloadActive = true
+        refreshModelDownloadStatus()
+        uiHandler.removeCallbacks(modelPoll)
+        uiHandler.postDelayed(modelPoll, 1000L)
+    }
+
+    private fun refreshModelDownloadStatus() {
+        if (!::modelStatus.isInitialized) return
+        if (modelDownloadId <= 0) {
+            modelReady = false
+            modelDownloadActive = false
+            modelStatus.text = "Not downloaded · several GB"
+            modelDownloadButton.text = "Download model in this app"
+            modelDownloadButton.isEnabled = true
+            return
+        }
+        val cursor: Cursor? = modelDownloadManager.query(DownloadManager.Query().setFilterById(modelDownloadId))
+        if (cursor == null) return
+        cursor.use { result ->
+            if (!result.moveToFirst()) {
+                modelDownloadId = -1L
+                getPreferences(MODE_PRIVATE).edit().remove(PREF_MODEL_DOWNLOAD_ID).apply()
+                modelReady = false
+                modelDownloadActive = false
+                modelStatus.text = "Not downloaded · several GB"
+                modelDownloadButton.text = "Download model in this app"
+                modelDownloadButton.isEnabled = true
+                return
+            }
+            val status = result.getInt(result.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            when (status) {
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    modelReady = true
+                    modelDownloadActive = false
+                    modelStatus.text = "Downloaded · stored on this phone"
+                    modelDownloadButton.text = "Model ready"
+                    modelDownloadButton.isEnabled = false
+                }
+                DownloadManager.STATUS_FAILED -> {
+                    val reason = result.getInt(result.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                    modelReady = false
+                    modelDownloadActive = false
+                    modelStatus.text = "Download failed ($reason) · tap to retry"
+                    modelDownloadButton.text = "Retry download"
+                    modelDownloadButton.isEnabled = true
+                }
+                DownloadManager.STATUS_PENDING,
+                DownloadManager.STATUS_RUNNING,
+                DownloadManager.STATUS_PAUSED -> {
+                    modelReady = false
+                    modelDownloadActive = true
+                    val downloaded = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val total = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    val percent = if (total > 0) ((downloaded * 100) / total).toInt() else 0
+                    modelStatus.text = if (total > 0) "Downloading model · $percent%" else "Preparing model download…"
+                    modelDownloadButton.text = "Downloading…"
+                    modelDownloadButton.isEnabled = false
+                }
+                else -> {
+                    modelReady = false
+                    modelDownloadActive = false
+                    modelStatus.text = "Model not downloaded · several GB"
+                    modelDownloadButton.text = "Download model in this app"
+                    modelDownloadButton.isEnabled = true
+                }
+            }
         }
     }
 
@@ -227,6 +384,10 @@ class MainActivity : Activity() {
     }
 
     private fun copyOneShotCommandAndOpenTermux() {
+        if (!modelReady) {
+            showMessage("Download the local model in this app before starting DSH.")
+            return
+        }
         val script = assets.open("termux/one-shot-local-ai.sh").bufferedReader().use { it.readText() }
         val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val command = "printf '%s' '$encoded' | base64 -d | bash"
@@ -268,6 +429,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacks(modelPoll)
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.destroy()
@@ -285,6 +447,9 @@ class MainActivity : Activity() {
 
     companion object {
         private const val PREF_ADDRESS = "dsh_server_address"
+        private const val PREF_MODEL_DOWNLOAD_ID = "qwen3_4b_download_id"
+        private const val MODEL_URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
+        private const val MODEL_RELATIVE_PATH = "DSHModels/Qwen3-4B-Q4_K_M.gguf"
     }
 }
 

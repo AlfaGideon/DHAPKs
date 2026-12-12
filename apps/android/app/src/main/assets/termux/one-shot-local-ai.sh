@@ -9,6 +9,12 @@ fi
 
 pkg update -y
 pkg install -y proot-distro curl
+termux-setup-storage
+termux_model="$HOME/storage/shared/Download/DSHModels/Qwen3-4B-Q4_K_M.gguf"
+if [[ ! -s "$termux_model" ]]; then
+  echo "Download Qwen3 4B Q4 from the model card inside DSH Mobile first." >&2
+  exit 1
+fi
 if ! proot-distro login debian -- /bin/true >/dev/null 2>&1; then
   proot-distro install debian
 fi
@@ -83,15 +89,13 @@ LOCAL_PROVIDER
   touch "$runtime_marker"
 fi
 
-model_dir="$HOME/models"
-model_file="$model_dir/Qwen3-4B-Q4_K_M.gguf"
-model_url="https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
-mkdir -p "$model_dir" "$HOME/.dsh"
+model_file="$HOME/storage/shared/Download/DSHModels/Qwen3-4B-Q4_K_M.gguf"
 if [[ ! -s "$model_file" ]]; then
-  echo "Downloading Qwen3 4B Q4 GGUF (several GB) to this phone..."
-  curl --fail --location --retry 4 --retry-delay 2 --continue-at - \
-    --output "$model_file" "$model_url"
+  echo "Model file not found at $model_file" >&2
+  echo "Download Qwen3 4B Q4 inside DSH Mobile, then run this command again." >&2
+  exit 1
 fi
+mkdir -p "$HOME/.dsh"
 
 echo "Starting the local model server on 127.0.0.1:8081..."
 OMP_NUM_THREADS=4 nohup /usr/local/bin/llama-server \
