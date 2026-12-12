@@ -40,6 +40,10 @@ pnpm dsh web
 
 `pnpm run build` prepares the repository artifacts. `pnpm dsh web` uses those built artifacts without rebuilding.
 
+### Android companion
+
+The [`apps/android` companion](apps/android/README.md) runs DSH on an ARM64 phone through Termux and a Debian `proot` userspace; no computer is needed. It uses the existing DSH Web UI and still requires an internet-connected model provider/API key. Setup, limitations, APK build instructions, and the GitHub Actions artifact workflow are documented there.
+
 ## Community and support
 
 - Submit feedback or bug reports through [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions).
