@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         }
         address = EditText(this).apply {
             hint = "http://192.168.1.10:3080"
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             setTextColor(Color.rgb(38, 45, 57))
             setHintTextColor(Color.rgb(133, 141, 155))
@@ -153,18 +153,18 @@ class MainActivity : Activity() {
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    progress.visibility = View.VISIBLE
+                    progress.setVisibility(View.VISIBLE)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.visibility = View.GONE
-                    emptyState.visibility = View.GONE
+                    progress.setVisibility(View.GONE)
+                    emptyState.setVisibility(View.GONE)
                 }
 
                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                     // Never bypass certificate errors, even on a user-entered server.
                     handler?.cancel()
-                    progress.visibility = View.GONE
+                    progress.setVisibility(View.GONE)
                     showMessage("Secure connection failed. Check the server certificate or use a trusted network.")
                 }
 
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
                     view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?
                 ) {
                     if (request?.isForMainFrame == true) {
-                        progress.visibility = View.GONE
+                        progress.setVisibility(View.GONE)
                         showMessage("Could not reach the server. Check its address, network access, and that DSH is running.")
                     }
                 }
@@ -234,9 +234,9 @@ class MainActivity : Activity() {
     private fun loadServer(url: String) {
         getPreferences(MODE_PRIVATE).edit().putString(PREF_ADDRESS, url).apply()
         hideKeyboard()
-        webView.visibility = View.VISIBLE
-        emptyState.visibility = View.GONE
-        progress.visibility = View.VISIBLE
+        webView.setVisibility(View.VISIBLE)
+        emptyState.setVisibility(View.GONE)
+        progress.setVisibility(View.VISIBLE)
         webView.loadUrl(url)
     }
 
