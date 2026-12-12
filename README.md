@@ -42,7 +42,7 @@ pnpm dsh web
 
 ### Android companion
 
-The [`apps/android` companion](apps/android/README.md) runs DSH on an ARM64 phone through Termux and a Debian `proot` userspace; no computer is needed. It uses the existing DSH Web UI and still requires an internet-connected model provider/API key. Setup, limitations, APK build instructions, and the GitHub Actions artifact workflow are documented there.
+The [`apps/android` app](apps/android/README.md) runs DSH and a GGUF model locally on an ARM64 phone through Termux and a Debian `proot` userspace; no computer or cloud model API is needed for inference. Internet is used for the initial model download and network tools. Setup, limits, APK build instructions, and the GitHub Actions artifact workflow are documented there.
 
 ## Community and support
 

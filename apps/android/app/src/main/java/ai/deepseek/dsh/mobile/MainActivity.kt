@@ -70,7 +70,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), 0, dp(14), dp(10))
         }
         address = EditText(this).apply {
-            hint = "http://192.168.1.10:3080"
+            hint = "http://127.0.0.1:3080/?token=..."
             setSingleLine(true)
             textSize = 14f
             setTextColor(Color.rgb(38, 45, 57))
@@ -121,6 +121,15 @@ class MainActivity : Activity() {
             marginStart = dp(6)
         })
         root.addView(localActions)
+        val modelButton = Button(this).apply {
+            text = "Download and start local model"
+            isAllCaps = false
+            textSize = 13f
+            setOnClickListener { copyStartModelCommandAndOpenTermux() }
+        }
+        root.addView(modelButton, LinearLayout.LayoutParams(-1, dp(42)).apply {
+            setMargins(dp(14), 0, dp(14), dp(8))
+        })
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
@@ -130,7 +139,7 @@ class MainActivity : Activity() {
 
         val content = FrameLayoutCompat(this)
         emptyState = TextView(this).apply {
-            text = "Run DSH on this phone with Termux\n\nTap Set up on phone once, then Start local DSH. Paste the complete URL printed by DSH into the field above. A computer is not required."
+            text = "Local AI on this phone\n\nSet up the runtime, start the model server, then start DSH in a second Termux session. Connect using the complete local URL printed by DSH. After the model download, inference stays on-device."
             setTextColor(Color.rgb(91, 101, 120))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             gravity = Gravity.CENTER
@@ -247,9 +256,14 @@ class MainActivity : Activity() {
 
     private fun copyStartCommandAndOpenTermux() {
         copyAndOpenTermux(
-            "proot-distro login debian -- bash -lc 'dsh web --no-open'",
+            "proot-distro login debian -- bash -lc 'dsh web --no-open --patch /root/.dsh/local-gguf.patch.yml'",
             "DSH local start command",
         )
+    }
+
+    private fun copyStartModelCommandAndOpenTermux() {
+        val script = assets.open("termux/start-local-model.sh").bufferedReader().use { it.readText() }
+        copyAndOpenTermux(script, "Local model download and start script")
     }
 
     private fun copyAndOpenTermux(text: String, clipLabel: String) {
