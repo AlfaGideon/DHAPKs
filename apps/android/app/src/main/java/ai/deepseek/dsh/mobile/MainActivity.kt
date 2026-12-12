@@ -29,6 +29,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import android.util.Base64
 import android.util.TypedValue
 import android.view.WindowManager
 import android.net.http.SslError
@@ -97,37 +98,13 @@ class MainActivity : Activity() {
         addressRow.addView(connectButton, LinearLayout.LayoutParams(-2, dp(46)))
         root.addView(addressRow)
 
-        val localActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), 0, dp(14), dp(8))
-        }
-        val setupButton = Button(this).apply {
-            text = "Set up on phone"
+        val startLocalButton = Button(this).apply {
+            text = "Set up and start local AI"
             isAllCaps = false
-            textSize = 13f
-            setOnClickListener { copySetupAndOpenTermux() }
+            textSize = 14f
+            setOnClickListener { copyOneShotCommandAndOpenTermux() }
         }
-        localActions.addView(setupButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-            marginEnd = dp(6)
-        })
-        val startButton = Button(this).apply {
-            text = "Start local DSH"
-            isAllCaps = false
-            textSize = 13f
-            setOnClickListener { copyStartCommandAndOpenTermux() }
-        }
-        localActions.addView(startButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-            marginStart = dp(6)
-        })
-        root.addView(localActions)
-        val modelButton = Button(this).apply {
-            text = "Download and start local model"
-            isAllCaps = false
-            textSize = 13f
-            setOnClickListener { copyStartModelCommandAndOpenTermux() }
-        }
-        root.addView(modelButton, LinearLayout.LayoutParams(-1, dp(42)).apply {
+        root.addView(startLocalButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             setMargins(dp(14), 0, dp(14), dp(8))
         })
 
@@ -139,7 +116,7 @@ class MainActivity : Activity() {
 
         val content = FrameLayoutCompat(this)
         emptyState = TextView(this).apply {
-            text = "Local AI on this phone\n\nSet up the runtime, start the model server, then start DSH in a second Termux session. Connect using the complete local URL printed by DSH. After the model download, inference stays on-device."
+            text = "Local AI on this phone\n\nTap Set up and start local AI once. Paste the single command into Termux and let it finish. It installs the runtime, downloads the model, starts both servers, and prints the URL to copy here. Later, use the same command to start them again."
             setTextColor(Color.rgb(91, 101, 120))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             gravity = Gravity.CENTER
@@ -249,21 +226,11 @@ class MainActivity : Activity() {
         webView.loadUrl(url)
     }
 
-    private fun copySetupAndOpenTermux() {
-        val script = assets.open("termux/install-dsh.sh").bufferedReader().use { it.readText() }
-        copyAndOpenTermux(script, "DSH Termux setup script")
-    }
-
-    private fun copyStartCommandAndOpenTermux() {
-        copyAndOpenTermux(
-            "proot-distro login debian -- bash -lc 'dsh web --no-open --patch /root/.dsh/local-gguf.patch.yml'",
-            "DSH local start command",
-        )
-    }
-
-    private fun copyStartModelCommandAndOpenTermux() {
-        val script = assets.open("termux/start-local-model.sh").bufferedReader().use { it.readText() }
-        copyAndOpenTermux(script, "Local model download and start script")
+    private fun copyOneShotCommandAndOpenTermux() {
+        val script = assets.open("termux/one-shot-local-ai.sh").bufferedReader().use { it.readText() }
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val command = "printf '%s' '$encoded' | base64 -d | bash"
+        copyAndOpenTermux(command, "One-command local AI setup")
     }
 
     private fun copyAndOpenTermux(text: String, clipLabel: String) {
