@@ -46,20 +46,23 @@ if [[ ! -f "$runtime_marker" ]]; then
   fi
 
   llama_dir="/opt/llama.cpp"
-  git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp "$llama_dir"
-  cmake -S "$llama_dir" -B "$llama_dir/build" \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DGGML_NATIVE=OFF \
-    -DGGML_OPENMP=ON \
-    -DLLAMA_BUILD_SERVER=ON \
-    -DLLAMA_BUILD_TESTS=OFF \
-    -DLLAMA_BUILD_EXAMPLES=OFF \
-    -DLLAMA_CURL=OFF
-  cmake --build "$llama_dir/build" --target llama-server --parallel 1
-  cmake --install "$llama_dir/build" --prefix /usr/local
-  ldconfig
-  test -x /usr/local/bin/llama-server
-  rm -rf "$llama_dir"
+  if [[ ! -x /usr/local/bin/llama-server ]]; then
+    rm -rf "$llama_dir"
+    git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp "$llama_dir"
+    cmake -S "$llama_dir" -B "$llama_dir/build" \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DGGML_NATIVE=OFF \
+      -DGGML_OPENMP=ON \
+      -DLLAMA_BUILD_SERVER=ON \
+      -DLLAMA_BUILD_TESTS=OFF \
+      -DLLAMA_BUILD_EXAMPLES=OFF \
+      -DLLAMA_CURL=OFF
+    cmake --build "$llama_dir/build" --target llama-server --parallel 1
+    cmake --install "$llama_dir/build" --prefix /usr/local
+    ldconfig
+    test -x /usr/local/bin/llama-server
+    rm -rf "$llama_dir"
+  fi
 
   mkdir -p "$HOME/.dsh"
   cat > "$HOME/.dsh/local-gguf.patch.yml" <<'LOCAL_PROVIDER'
