@@ -47,7 +47,19 @@ jobs:
 
       - name: Build debug APK
         working-directory: apps/android
-        run: gradle :app:assembleDebug --no-daemon
+        shell: bash
+        run: |
+          set +e
+          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/android-gradle.log"
+          result=${PIPESTATUS[0]}
+          if [[ "$result" -ne 0 ]]; then
+            while IFS= read -r line; do
+              safe_line=${line//%/%25}
+              safe_line=${safe_line//$'\r'/%0D}
+              echo "::error title=Gradle build output::$safe_line"
+            done < <(tail -n 35 "$RUNNER_TEMP/android-gradle.log")
+          fi
+          exit "$result"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
