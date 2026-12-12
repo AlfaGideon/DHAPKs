@@ -153,18 +153,18 @@ class MainActivity : Activity() {
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    progress.setVisibility(View.VISIBLE)
+                    this@MainActivity.progress.visibility = View.VISIBLE
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.setVisibility(View.GONE)
-                    emptyState.setVisibility(View.GONE)
+                    this@MainActivity.progress.visibility = View.GONE
+                    this@MainActivity.emptyState.visibility = View.GONE
                 }
 
                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                     // Never bypass certificate errors, even on a user-entered server.
                     handler?.cancel()
-                    progress.setVisibility(View.GONE)
+                    this@MainActivity.progress.visibility = View.GONE
                     showMessage("Secure connection failed. Check the server certificate or use a trusted network.")
                 }
 
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
                     view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?
                 ) {
                     if (request?.isForMainFrame == true) {
-                        progress.setVisibility(View.GONE)
+                        this@MainActivity.progress.visibility = View.GONE
                         showMessage("Could not reach the server. Check its address, network access, and that DSH is running.")
                     }
                 }
